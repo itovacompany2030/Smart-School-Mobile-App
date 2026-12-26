@@ -18,43 +18,47 @@ workflows:
         script: |
           flutter pub get
 
-      - name: Check Flutter and Java Versions
+      - name: Check Flutter and Java
         script: |
-          echo "========== FLUTTER VERSION =========="
           flutter --version
-
-          echo "========== JAVA VERSION =========="
           java -version
 
-      - name: Generate Gradle Wrapper
+      - name: Download Gradle 9.3.1 and Build Debug APK
         script: |
+          set -e
+
+          echo "========== DOWNLOAD GRADLE 9.3.1 =========="
+
+          GRADLE_VERSION="9.3.1"
+          GRADLE_HOME="$HOME/gradle-$GRADLE_VERSION"
+
+          if [ ! -f "$GRADLE_HOME/bin/gradle" ]; then
+            curl -fL --retry 3 \
+              "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" \
+              -o "$HOME/gradle-${GRADLE_VERSION}.zip"
+
+            unzip -q -o "$HOME/gradle-${GRADLE_VERSION}.zip" -d "$HOME"
+          fi
+
+          export GRADLE_HOME
+
+          echo "========== VERIFY GRADLE =========="
+          "$GRADLE_HOME/bin/gradle" --version
+
+          echo "========== CREATE GRADLE LAUNCHER =========="
+
+          cat > "$CM_BUILD_DIR/android/gradlew" <<EOF
+          #!/bin/sh
+          exec "$GRADLE_HOME/bin/gradle" "\$@"
+          EOF
+
+          chmod +x "$CM_BUILD_DIR/android/gradlew"
+
+          echo "========== VERIFY PROJECT GRADLE =========="
           cd "$CM_BUILD_DIR/android"
-
-          echo "========== CHECK GRADLE =========="
-
-          if ! command -v gradle >/dev/null 2>&1; then
-            echo "ERROR: Gradle is not installed in the build environment."
-            exit 1
-          fi
-
-          gradle --version
-
-          echo "========== GENERATE WRAPPER =========="
-
-          gradle wrapper --gradle-version 9.3.1 --distribution-type all
-
-          chmod +x gradlew
-
-          if [ ! -f gradlew ]; then
-            echo "ERROR: Gradle Wrapper was not generated."
-            exit 1
-          fi
-
-          echo "========== WRAPPER VERSION =========="
           ./gradlew --version
 
-      - name: Build debug APK
-        script: |
+          echo "========== BUILD DEBUG APK =========="
           cd "$CM_BUILD_DIR"
           flutter build apk --debug
 
@@ -90,28 +94,35 @@ workflows:
         script: |
           flutter pub get
 
-      - name: Generate Gradle Wrapper
+      - name: Download Gradle 9.3.1 and Build Release APK
         script: |
+          set -e
+
+          GRADLE_VERSION="9.3.1"
+          GRADLE_HOME="$HOME/gradle-$GRADLE_VERSION"
+
+          if [ ! -f "$GRADLE_HOME/bin/gradle" ]; then
+            curl -fL --retry 3 \
+              "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" \
+              -o "$HOME/gradle-${GRADLE_VERSION}.zip"
+
+            unzip -q -o "$HOME/gradle-${GRADLE_VERSION}.zip" -d "$HOME"
+          fi
+
+          export GRADLE_HOME
+
+          "$GRADLE_HOME/bin/gradle" --version
+
+          cat > "$CM_BUILD_DIR/android/gradlew" <<EOF
+          #!/bin/sh
+          exec "$GRADLE_HOME/bin/gradle" "\$@"
+          EOF
+
+          chmod +x "$CM_BUILD_DIR/android/gradlew"
+
           cd "$CM_BUILD_DIR/android"
-
-          if ! command -v gradle >/dev/null 2>&1; then
-            echo "ERROR: Gradle is not installed in the build environment."
-            exit 1
-          fi
-
-          gradle wrapper --gradle-version 9.3.1 --distribution-type all
-
-          chmod +x gradlew
-
-          if [ ! -f gradlew ]; then
-            echo "ERROR: Gradle Wrapper was not generated."
-            exit 1
-          fi
-
           ./gradlew --version
 
-      - name: Build release APK
-        script: |
           cd "$CM_BUILD_DIR"
           flutter build apk --release
 
