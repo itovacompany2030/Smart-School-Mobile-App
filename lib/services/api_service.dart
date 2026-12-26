@@ -1,3 +1,4 @@
+
 // Main API Service - Centralized access to all API modules
 // This provides backward compatibility while using the new modular structure
 
@@ -196,7 +197,6 @@ class ApiService {
       StudentApi.deleteTimeline(timelineId);
   static Future<Map<String, dynamic>> getTimeLineStatus(String studentId) =>
       StudentApi.getTimeLineStatus(studentId);
-
 
   // Teacher API methods
   static Future<Map<String, dynamic>> getTeachersList(
@@ -403,91 +403,118 @@ class ApiService {
       DownloadApi.getDownloadsLinks(studentId);
   static Future<Map<String, dynamic>> getFeesData(String studentId) =>
       PendingTasksApi.getPendingTasks(studentId); // Placeholder
-  
+
   // School Verification API
   /// Verifies if a school is registered based on site_url
   /// API: POST https://sstrace.qdocs.in/postlic/verifyappjsonv2
   /// Returns: { 'isVerified': bool, 'message': String }
-  static Future<Map<String, dynamic>> verifySchoolRegistration(String siteUrl) async {
+  static Future<Map<String, dynamic>> verifySchoolRegistration(
+    String siteUrl,
+  ) async {
     try {
-
-
       // Ensure siteUrl ends with /
       String formattedUrl = siteUrl;
       if (!formattedUrl.endsWith('/')) {
         formattedUrl = '$formattedUrl/';
       }
 
-      final response = await http.post(
-        Uri.parse('https://sstrace.qdocs.in/postlic/verifyappjsonv2'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'site_url': formattedUrl}),
-      ).timeout(const Duration(seconds: 15));
+      final response = await http
+          .post(
+            Uri.parse('https://sstrace.qdocs.in/postlic/verifyappjsonv2'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'site_url': formattedUrl}),
+          )
+          .timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
         try {
           final jsonData = jsonDecode(response.body);
-          
+
+          if (jsonData is! Map<String, dynamic>) {
+            return {
+              'isVerified': false,
+              'message': 'Invalid response from verification server',
+              'status': null,
+            };
+          }
+
           // Check if school is verified/registered
           // API typically returns status: 1 for verified, 0 for not verified
-          final status = jsonData['status'] ?? jsonData['is_verified'] ?? jsonData['verified'];
-          final isVerified = status == 1 || status == true || jsonData['is_verified'] == true;
-          
-          // Extract message from API response - check 'msg' first, then 'message'
-          final apiMessage = (jsonData['msg'] ?? jsonData['message'])?.toString().trim();
-          
+          final dynamic status = jsonData['status'] ??
+              jsonData['is_verified'] ??
+              jsonData['verified'];
 
-          
+          final bool isVerified = status == 1 ||
+              status == true ||
+              jsonData['is_verified'] == true;
+
+          // Extract message from API response
+          final String? apiMessage =
+              (jsonData['msg'] ?? jsonData['message'])
+                  ?.toString()
+                  .trim();
+
           return {
             'isVerified': isVerified,
-            'message': apiMessage ?? (isVerified ? 'School verified' : 'School not verified'),
+            'message': (apiMessage != null && apiMessage.isNotEmpty)
+                ? apiMessage
+                : (isVerified
+                    ? 'School verified'
+                    : 'School not verified'),
             'status': status,
           };
         } catch (e) {
-
-          // If response is not JSON or parsing fails, assume not verified for safety
+          // If response is not JSON or parsing fails,
+          // assume not verified for safety.
           return {
-                  'isVerified': isVerified,
-            'message': apiMessage ?? (isVerified ? 'School verified' : 'School not verified'),
-            'status': status,
+            'isVerified': false,
+            'message': 'Unable to process school verification response',
+            'status': null,
           };
         }
       } else {
+        // Try to extract message from error response
+        String errorMessage =
+            'Unable to verify school at the moment. Please try again later.';
 
-        
-        // Try to extract message from error response - check 'msg' first, then 'message'
-        String errorMessage = 'Unable to verify school at the moment. Please try again later.';
         try {
           final jsonData = jsonDecode(response.body);
-          errorMessage = (jsonData['msg'] ?? jsonData['message'])?.toString().trim() ?? errorMessage;
+
+          if (jsonData is Map<String, dynamic>) {
+            final dynamic message =
+                jsonData['msg'] ?? jsonData['message'];
+
+            if (message != null && message.toString().trim().isNotEmpty) {
+              errorMessage = message.toString().trim();
+            }
+          }
         } catch (e) {
-          // Use default message if parsing fails
+          // Keep the default error message
         }
-        
+
         return {
-             'isVerified': isVerified,
-            'message': apiMessage ?? (isVerified ? 'School verified' : 'School not verified'),
-            'status': status,
+          'isVerified': false,
+          'message': errorMessage,
+          'status': response.statusCode,
         };
       }
     } catch (e) {
-
-      
       // Check if it's a network/connection error
-      if (e.toString().contains('SocketException') || 
+      if (e.toString().contains('SocketException') ||
           e.toString().contains('TimeoutException') ||
           e.toString().contains('Failed host lookup')) {
         return {
-            'isVerified': isVerified,
-            'message': apiMessage ?? (isVerified ? 'School verified' : 'School not verified'),
-            'status': status,
+          'isVerified': false,
+          'message':
+              'Unable to connect to verification server. Please check your internet connection.',
+          'status': null,
         };
       }
-      
+
       return {
-          'isVerified': isVerified,
-            'message': apiMessage ?? (isVerified ? 'School verified' : 'School not verified'),
-            'status': status,
+        'isVerified': false,
+        'message': 'School verification failed. Please try again later.',
+        'status': null,
       };
     }
   }
@@ -501,7 +528,10 @@ class ApiService {
   /// - Smart School Online Course: ssoclc
   /// - Smart School Zoom Live Classes: sszlc
   /// - Smart School Gmeet Live Class: ssglc
-  static Future<Map<String, dynamic>> verifyAddon(String siteUrl, String addonType) async {
+  static Future<Map<String, dynamic>> verifyAddon(
+    String siteUrl,
+    String addonType,
+  ) async {
     try {
       // Ensure siteUrl ends with /
       String formattedUrl = siteUrl;
@@ -509,32 +539,36 @@ class ApiService {
         formattedUrl = '$formattedUrl/';
       }
 
+      const verificationUrl =
+          'https://sstrace.qdocs.in/postlic/verifyaddon';
 
-      
-      const verificationUrl = 'https://sstrace.qdocs.in/postlic/verifyaddon';
-      
       final requestBody = jsonEncode({
         'site_url': formattedUrl,
         'addontype': addonType,
       });
 
-      
-      final response = await http.post(
-        Uri.parse(verificationUrl),
-        headers: {
-          'Content-Type': 'text/plain',
-        },
-        body: requestBody,
-      ).timeout(const Duration(seconds: 15));
-
-
+      final response = await http
+          .post(
+            Uri.parse(verificationUrl),
+            headers: {
+              'Content-Type': 'text/plain',
+            },
+            body: requestBody,
+          )
+          .timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
         try {
           final jsonData = jsonDecode(response.body);
-          return jsonData;
-        } catch (e) {
+          if (jsonData is Map<String, dynamic>) {
+            return jsonData;
+          }
 
+          return {
+            'status': 0,
+            'message': 'Invalid response from verification server',
+          };
+        } catch (e) {
           return {
             'status': 0,
             'message': 'Unable to verify addon',
@@ -543,25 +577,23 @@ class ApiService {
       } else {
         return {
           'status': 0,
-          'message': 'Failed to verify addon. Status: ${response.statusCode}',
+          'message':
+              'Failed to verify addon. Status: ${response.statusCode}',
         };
       }
     } catch (e) {
-
       return {
         'status': 0,
         'message': 'Error: $e',
       };
     }
   }
-  
+
   static Future<Map<String, dynamic>> getAppConfiguration() async {
     try {
       final baseUrl = await AppConfig.getBaseUrl();
       if (baseUrl.isEmpty) {
-        if (kDebugMode) {
-          
-        }
+        if (kDebugMode) {}
         return {
           'status': 0,
           'message': 'No base URL configured',
@@ -581,10 +613,8 @@ class ApiService {
       }
 
       if (kDebugMode) {
-        String curlHeaders = headers.entries.map((e) => '-H "${e.key}: ${e.value}"').join(' ');
-        
-        
-        
+        String curlHeaders =
+            headers.entries.map((e) => '-H "${e.key}: ${e.value}"').join(' ');
       }
 
       // Use POST with empty body as per API spec
@@ -598,9 +628,7 @@ class ApiService {
 
       // Fallback: Some older school versions only support GET for /app
       if (response.statusCode != 200) {
-        if (kDebugMode) {
-          
-        }
+        if (kDebugMode) {}
         response = await http
             .get(
               Uri.parse(appConfigUrl),
@@ -612,20 +640,20 @@ class ApiService {
       if (response.statusCode == 200) {
         try {
           final data = jsonDecode(response.body);
-          
+
           // Handle nested response structure (e.g., {status: 1, data: {...}})
           Map<String, dynamic> configData = data;
           if (data.containsKey('data') && data['data'] is Map) {
             configData = Map<String, dynamic>.from(data['data']);
+
             // Preserve top-level status
-            if (data.containsKey('status') && !configData.containsKey('status')) {
+            if (data.containsKey('status') &&
+                !configData.containsKey('status')) {
               configData['status'] = data['status'];
             }
           }
 
-          if (kDebugMode) {
-            
-          }
+          if (kDebugMode) {}
 
           // Ensure status is present
           if (!configData.containsKey('status')) {
@@ -633,68 +661,101 @@ class ApiService {
           }
 
           // CRITICAL: Handle app_version mapping
-          if (configData.containsKey('app_ver') && !configData.containsKey('app_version')) {
+          if (configData.containsKey('app_ver') &&
+              !configData.containsKey('app_version')) {
             configData['app_version'] = configData['app_ver'];
           }
 
           // CRITICAL: Check multiple possible keys for app_logo
           String? logoValue;
           final logoKeys = [
-            'app_logo', 'logo', 'school_logo', 'institute_logo', 'institution_logo', 'logo_url', 'app_logo_url', 'school_logo_url',
+            'app_logo',
+            'logo',
+            'school_logo',
+            'institute_logo',
+            'institution_logo',
+            'logo_url',
+            'app_logo_url',
+            'school_logo_url',
           ];
+
           for (String key in logoKeys) {
-            if (configData.containsKey(key) && configData[key] != null && configData[key].toString().isNotEmpty && configData[key].toString().toLowerCase() != 'null') {
+            if (configData.containsKey(key) &&
+                configData[key] != null &&
+                configData[key].toString().isNotEmpty &&
+                configData[key].toString().toLowerCase() != 'null') {
               logoValue = configData[key].toString();
               break;
             }
           }
-          if (logoValue != null) configData['app_logo'] = logoValue;
+
+          if (logoValue != null) {
+            configData['app_logo'] = logoValue;
+          }
 
           // CRITICAL: Handle color keys unification
-          final primaryColorKeys = ['app_primary_color_code', 'primary_color', 'app_primary_color'];
-          final secondaryColorKeys = ['app_secondary_color_code', 'secondary_color', 'app_secondary_color'];
-          
+          final primaryColorKeys = [
+            'app_primary_color_code',
+            'primary_color',
+            'app_primary_color',
+          ];
+
+          final secondaryColorKeys = [
+            'app_secondary_color_code',
+            'secondary_color',
+            'app_secondary_color',
+          ];
+
           String? primaryColor;
           for (String key in primaryColorKeys) {
-            if (configData.containsKey(key) && configData[key] != null && configData[key].toString().isNotEmpty && configData[key].toString().toLowerCase() != 'null') {
+            if (configData.containsKey(key) &&
+                configData[key] != null &&
+                configData[key].toString().isNotEmpty &&
+                configData[key].toString().toLowerCase() != 'null') {
               primaryColor = configData[key].toString();
               break;
             }
           }
-          if (primaryColor != null) configData['primary_color'] = primaryColor;
+
+          if (primaryColor != null) {
+            configData['primary_color'] = primaryColor;
+          }
 
           String? secondaryColor;
           for (String key in secondaryColorKeys) {
-            if (configData.containsKey(key) && configData[key] != null && configData[key].toString().isNotEmpty && configData[key].toString().toLowerCase() != 'null') {
+            if (configData.containsKey(key) &&
+                configData[key] != null &&
+                configData[key].toString().isNotEmpty &&
+                configData[key].toString().toLowerCase() != 'null') {
               secondaryColor = configData[key].toString();
               break;
             }
           }
-          if (secondaryColor != null) configData['secondary_color'] = secondaryColor;
-          
+
+          if (secondaryColor != null) {
+            configData['secondary_color'] = secondaryColor;
+          }
+
           return configData;
         } catch (e) {
-          if (kDebugMode) {
-            
-          }
+          if (kDebugMode) {}
+
           return {
             'status': 0,
             'message': 'Invalid response from $appConfigUrl',
           };
         }
       } else {
-        if (kDebugMode) {
-          
-        }
+        if (kDebugMode) {}
+
         return {
           'status': 0,
           'message': 'HTTP ${response.statusCode} from $appConfigUrl',
         };
       }
     } catch (e) {
-      if (kDebugMode) {
-        
-      }
+      if (kDebugMode) {}
+
       return {
         'status': 0,
         'message': 'Network error fetching configuration',
@@ -708,16 +769,16 @@ class ApiService {
       final prefs = await SharedPreferences.getInstance();
       return prefs.getString('session_cookie');
     } catch (e) {
-
       return null;
     }
   }
 
   static Future<String> getImageUrl(String imagePath) async {
     if (imagePath.isEmpty) return '';
-    
+
     // 1. If absolute URL, return as-is
-    if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
+    if (imagePath.startsWith('http://') ||
+        imagePath.startsWith('https://')) {
       return imagePath;
     }
 
