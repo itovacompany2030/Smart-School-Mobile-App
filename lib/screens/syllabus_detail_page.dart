@@ -29,7 +29,9 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
   List<Map<String, dynamic>> comments = [];
   bool isLoading = true;
   String? errorMessage;
+
   final TextEditingController _commentController = TextEditingController();
+
   YoutubePlayerController? _ytController;
 
   @override
@@ -42,63 +44,54 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
   @override
   void dispose() {
     _commentController.dispose();
-    _ytController?.dispose();
+    _ytController?.close();
     super.dispose();
   }
 
   Future<void> loadSyllabusData() async {
     try {
-      
-      final data = await ApiService.getSyllabus(widget.subjectSyllabusId);
+      final data = await ApiService.getSyllabus(
+        widget.subjectSyllabusId,
+      );
 
-      
       if (!mounted) return;
 
       if (data['data'] != null) {
-        final content = data['data'];
-        
-        if (content is Map) {
-          final videoKeys = ['lacture_youtube_url', 'lecture_youtube_url', 'youtube_url', 'video_url', 'video_id', 'url'];
-          for (var k in videoKeys) {
-            if (content[k] != null && content[k].toString().isNotEmpty) {
-              
-            }
-          }
-        }
-
         setState(() {
           syllabusData = data['data'];
           isLoading = false;
         });
 
-        // Initialize YouTube Controller if URL or ID is found
+        // Initialize YouTube Controller if URL or ID is found.
         final videoSource = _getYoutubeUrl();
-        if (videoSource.isNotEmpty) {
-           // Try to convert URL to ID. If it's already an ID, it might return null, so we check both.
-           String? videoId = YoutubePlayer.convertUrlToId(videoSource);
-           
-           // If direct ID was used (11 chars) and convert failed, use the source directly
-           if (videoId == null && videoSource.length == 11) {
-              videoId = videoSource;
-           }
 
-           if (videoId != null && videoId.isNotEmpty) {
-              _ytController = YoutubePlayerController(
-                initialVideoId: videoId,
-                flags: const YoutubePlayerFlags(
-                  autoPlay: false,
-                  mute: false,
-                  disableDragSeek: false,
-                  loop: false,
-                  isLive: false,
-                  forceHD: false,
-                  enableCaption: true,
-                ),
-              );
-              
-           } else {
-              
-           }
+        if (videoSource.isNotEmpty) {
+          String? videoId =
+              YoutubePlayerController.convertUrlToId(videoSource);
+
+          // Support direct YouTube video IDs.
+          if (videoId == null && videoSource.length == 11) {
+            videoId = videoSource;
+          }
+
+          if (videoId != null && videoId.isNotEmpty) {
+            _ytController = YoutubePlayerController.fromVideoId(
+              videoId: videoId,
+              autoPlay: false,
+              params: const YoutubePlayerParams(
+                showControls: true,
+                showFullscreenButton: true,
+                mute: false,
+                loop: false,
+                enableCaption: true,
+                color: 'white',
+              ),
+            );
+
+            if (mounted) {
+              setState(() {});
+            }
+          }
         }
       } else {
         setState(() {
@@ -118,18 +111,21 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
 
   Future<void> loadComments() async {
     try {
-      final data = await ApiService.getForumMessage(widget.subjectSyllabusId);
+      final data = await ApiService.getForumMessage(
+        widget.subjectSyllabusId,
+      );
 
       if (!mounted) return;
 
       if (data['syllabus'] != null) {
         setState(() {
-          comments = List<Map<String, dynamic>>.from(data['syllabus']);
+          comments = List<Map<String, dynamic>>.from(
+            data['syllabus'],
+          );
         });
       }
     } catch (e) {
-      // Comments loading error is not critical, so we don't show error
-      
+      // Comments loading error is not critical.
     }
   }
 
@@ -137,7 +133,6 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
     if (_commentController.text.trim().isEmpty) return;
 
     try {
-      // Get dynamic student ID from authentication service
       final studentId = await AuthService.getStudentId();
 
       await ApiService.saveComment(
@@ -146,18 +141,26 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
       );
 
       _commentController.clear();
-      loadComments(); // Reload comments
+      loadComments();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: TranslatedText('Comment saved successfully!')),
+          const SnackBar(
+            content: TranslatedText(
+              'Comment saved successfully!',
+            ),
+          ),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: TranslatedText('Error saving comment: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: TranslatedText(
+              'Error saving comment: $e',
+            ),
+          ),
+        );
       }
     }
   }
@@ -165,41 +168,67 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
   Future<void> _launchURL(String url) async {
     try {
       String finalUrl = url;
-      // If it's a plain ID (11 chars) and doesn't contain a domain
-      if (url.length == 11 && !url.contains('.') && !url.contains('/') && !url.contains(':')) {
-        finalUrl = 'https://www.youtube.com/watch?v=$url';
+
+      // If it is a plain YouTube ID.
+      if (url.length == 11 &&
+          !url.contains('.') &&
+          !url.contains('/') &&
+          !url.contains(':')) {
+        finalUrl =
+            'https://www.youtube.com/watch?v=$url';
       }
-      
+
       final Uri uri = Uri.parse(finalUrl);
-      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+
+      if (!await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      )) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Could not open the video link')),
+            const SnackBar(
+              content: Text(
+                'Could not open the video link',
+              ),
+            ),
           );
         }
       }
     } catch (e) {
-      
+      // Ignore invalid URLs.
     }
   }
 
   String _getYoutubeUrl() {
     if (syllabusData == null) return '';
 
-    final videoKeys = ['lacture_youtube_url', 'lecture_youtube_url', 'youtube_url', 'video_url', 'video_id', 'url'];
+    final videoKeys = [
+      'lacture_youtube_url',
+      'lecture_youtube_url',
+      'youtube_url',
+      'video_url',
+      'video_id',
+      'url',
+    ];
+
     for (var k in videoKeys) {
       final value = syllabusData![k];
+
       if (value != null && value.toString().isNotEmpty) {
         return value.toString();
       }
     }
+
     return '';
   }
 
   @override
   Widget build(BuildContext context) {
-    final appConfigProvider = Provider.of<AppConfigProvider>(context);
-    final primaryColor = appConfigProvider.primaryColorObj;
+    final appConfigProvider =
+        Provider.of<AppConfigProvider>(context);
+
+    final primaryColor =
+        appConfigProvider.primaryColorObj;
 
     return Scaffold(
       backgroundColor: Colors.grey[100],
@@ -213,17 +242,21 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
         ),
       ),
       body: isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+              child: CircularProgressIndicator(),
+            )
           : Column(
               children: [
                 // Sticky Header
-                EnterpriseUIComponents.buildHeaderWithIllustration(
+                EnterpriseUIComponents
+                    .buildHeaderWithIllustration(
                   title: 'Syllabus Detail',
                   subtitle: 'Explore your curriculum details',
                   illustration: Image.asset(
                     'assets/images/lessonplanpage.jpg',
                     fit: BoxFit.contain,
-                    errorBuilder: (context, error, stackTrace) => Icon(
+                    errorBuilder:
+                        (context, error, stackTrace) => Icon(
                       Icons.menu_book_outlined,
                       color: primaryColor,
                       size: 40,
@@ -232,16 +265,22 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
                 ),
                 Expanded(
                   child: SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
+                    physics:
+                        const AlwaysScrollableScrollPhysics(),
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Column(
                         children: [
                           if (errorMessage != null)
-                             Padding(
-                               padding: const EdgeInsets.all(32),
-                               child: Text(errorMessage!, style: const TextStyle(color: Colors.red)),
-                             )
+                            Padding(
+                              padding: const EdgeInsets.all(32),
+                              child: Text(
+                                errorMessage!,
+                                style: const TextStyle(
+                                  color: Colors.red,
+                                ),
+                              ),
+                            )
                           else ...[
                             _buildYoutubeVideoCheck(),
                             const SizedBox(height: 16),
@@ -261,7 +300,9 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
 
   Widget _buildYoutubeVideoCheck() {
     final videoSource = _getYoutubeUrl();
-    if (videoSource.isNotEmpty && _ytController != null) {
+
+    if (videoSource.isNotEmpty &&
+        _ytController != null) {
       return Container(
         margin: const EdgeInsets.only(bottom: 16),
         decoration: BoxDecoration(
@@ -279,23 +320,7 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
           borderRadius: BorderRadius.circular(16),
           child: YoutubePlayer(
             controller: _ytController!,
-            showVideoProgressIndicator: true,
-            progressIndicatorColor: Colors.blueAccent,
-            onReady: () {
-              
-            },
-            bottomActions: [
-              CurrentPosition(),
-              ProgressBar(
-                isExpanded: true,
-                colors: const ProgressBarColors(
-                  playedColor: Colors.blueAccent,
-                  handleColor: Colors.blueAccent,
-                ),
-              ),
-              RemainingDuration(),
-              FullScreenButton(),
-            ],
+            aspectRatio: 16 / 9,
           ),
         ),
       );
@@ -316,16 +341,25 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
         ),
         child: Column(
           children: [
-            const Icon(Icons.videocam, size: 40, color: Colors.red),
+            const Icon(
+              Icons.videocam,
+              size: 40,
+              color: Colors.red,
+            ),
             const SizedBox(height: 8),
             const TranslatedText(
               'Video Available',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             const SizedBox(height: 8),
             TranslatedText(
               'Click to open: $videoSource',
-              style: const TextStyle(color: Colors.grey),
+              style: const TextStyle(
+                color: Colors.grey,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
@@ -342,6 +376,7 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
         ),
       );
     }
+
     return const SizedBox.shrink();
   }
 
@@ -378,15 +413,32 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
             ),
           ),
           const SizedBox(height: 16),
-          _buildDetailRow('Class', '${syllabusData!['created_for'] ?? ''}'),
-          _buildDetailRow('Subject', '${syllabusData!['topic_name'] ?? ''}'),
+          _buildDetailRow(
+            'Class',
+            '${syllabusData!['created_for'] ?? ''}',
+          ),
+          _buildDetailRow(
+            'Subject',
+            '${syllabusData!['topic_name'] ?? ''}',
+          ),
           _buildDetailRow(
             'Date',
-            '${syllabusData!['date'] ?? ''} ${syllabusData!['time_from'] ?? ''}-${syllabusData!['time_to'] ?? ''}',
+            '${syllabusData!['date'] ?? ''} '
+                '${syllabusData!['time_from'] ?? ''}-'
+                '${syllabusData!['time_to'] ?? ''}',
           ),
-          _buildDetailRow('Lesson', '${syllabusData!['lesson_name'] ?? ''}'),
-          _buildDetailRow('Topic', '${syllabusData!['topic_name'] ?? ''}'),
-          _buildDetailRow('Sub Topic', '${syllabusData!['sub_topic'] ?? ''}'),
+          _buildDetailRow(
+            'Lesson',
+            '${syllabusData!['lesson_name'] ?? ''}',
+          ),
+          _buildDetailRow(
+            'Topic',
+            '${syllabusData!['topic_name'] ?? ''}',
+          ),
+          _buildDetailRow(
+            'Sub Topic',
+            '${syllabusData!['sub_topic'] ?? ''}',
+          ),
           _buildDetailRow(
             'General Objectives',
             '${syllabusData!['general_objectives'] ?? ''}',
@@ -412,7 +464,10 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
     );
   }
 
-  Widget _buildDetailRow(String label, String value) {
+  Widget _buildDetailRow(
+    String label,
+    String value,
+  ) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
@@ -429,7 +484,10 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
           const SizedBox(height: 4),
           TranslatedText(
             value.isEmpty ? 'Not available' : value,
-            style: const TextStyle(fontSize: 14, color: Colors.black87),
+            style: const TextStyle(
+              fontSize: 14,
+              color: Colors.black87,
+            ),
           ),
         ],
       ),
@@ -488,7 +546,9 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
                 ),
                 child: const TranslatedText(
                   'Send',
-                  style: TextStyle(color: Colors.white),
+                  style: TextStyle(
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ],
@@ -500,16 +560,23 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
           if (comments.isEmpty)
             const TranslatedText(
               'No comments yet',
-              style: TextStyle(color: Colors.grey, fontStyle: FontStyle.italic),
+              style: TextStyle(
+                color: Colors.grey,
+                fontStyle: FontStyle.italic,
+              ),
             )
           else
-            ...comments.map((comment) => _buildCommentCard(comment)),
+            ...comments.map(
+              (comment) => _buildCommentCard(comment),
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildCommentCard(Map<String, dynamic> comment) {
+  Widget _buildCommentCard(
+    Map<String, dynamic> comment,
+  ) {
     final message = comment['message'] ?? '';
     final createdDate = comment['created_date'] ?? '';
     final firstName = comment['firstname'] ?? '';
@@ -522,7 +589,9 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
       decoration: BoxDecoration(
         color: Colors.grey[50],
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey[200]!),
+        border: Border.all(
+          color: Colors.grey[200]!,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -534,7 +603,8 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
                     ? Colors.blue[100]
                     : Colors.green[100],
                 child: Text(
-                  '${firstName.isNotEmpty ? firstName[0] : ''}${lastName.isNotEmpty ? lastName[0] : ''}',
+                  '${firstName.isNotEmpty ? firstName[0] : ''}'
+                  '${lastName.isNotEmpty ? lastName[0] : ''}',
                   style: TextStyle(
                     color: type == 'student'
                         ? Colors.blue[700]
@@ -546,7 +616,8 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment:
+                      CrossAxisAlignment.start,
                   children: [
                     Text(
                       '$firstName $lastName',
@@ -557,13 +628,19 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
                     ),
                     Text(
                       createdDate,
-                      style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                      style: TextStyle(
+                        color: Colors.grey[600],
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: type == 'student'
                       ? Colors.blue[100]
@@ -584,10 +661,12 @@ class _SyllabusDetailPageState extends State<SyllabusDetailPage> {
             ],
           ),
           const SizedBox(height: 8),
-          Text(message, style: const TextStyle(fontSize: 14)),
+          Text(
+            message,
+            style: const TextStyle(fontSize: 14),
+          ),
         ],
       ),
     );
   }
-
 }
