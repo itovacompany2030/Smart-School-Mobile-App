@@ -1,17 +1,10 @@
-// File: android/build.gradle.kts
+
 // Root-level Gradle configuration for Flutter + Firebase
 
-buildscript {
-    dependencies {
-        // Google Services plugin (updated)
-        classpath("com.google.gms:google-services:4.4.0")
-    }
-}
-
 plugins {
-    // Android & Kotlin plugins declared but not applied here
-    id("com.android.application") version "8.7.3" apply false
-    id("org.jetbrains.kotlin.android") version "2.1.0" apply false
+    id("com.android.application") version "9.1.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.4.10" apply false
+    id("com.google.gms.google-services") version "4.4.0" apply false
 }
 
 allprojects {
@@ -22,7 +15,6 @@ allprojects {
 }
 
 subprojects {
-    // Required by Flutter for correct module evaluation
     project.evaluationDependsOn(":app")
 }
 
