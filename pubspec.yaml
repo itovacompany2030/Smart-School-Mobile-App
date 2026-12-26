@@ -1,4 +1,3 @@
-```yaml
 name: schoolapp
 description: "Smart School - A comprehensive school management app"
 publish_to: 'none'
@@ -170,4 +169,4 @@ flutter:
     - assets/images/coursepage.jpg
     - assets/images/behaviour.jpg
     - assets/images/default_user_placeholder.png
-```
+
