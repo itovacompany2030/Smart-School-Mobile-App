@@ -447,8 +447,9 @@ class ApiService {
 
           // If response is not JSON or parsing fails, assume not verified for safety
           return {
-            'isVerified': false,
-            'message': 'Unable to verify school registration',
+                  'isVerified': isVerified,
+            'message': apiMessage ?? (isVerified ? 'School verified' : 'School not verified'),
+            'status': status,
           };
         }
       } else {
@@ -464,8 +465,9 @@ class ApiService {
         }
         
         return {
-          'isVerified': false,
-          'message': errorMessage,
+             'isVerified': isVerified,
+            'message': apiMessage ?? (isVerified ? 'School verified' : 'School not verified'),
+            'status': status,
         };
       }
     } catch (e) {
@@ -476,15 +478,16 @@ class ApiService {
           e.toString().contains('TimeoutException') ||
           e.toString().contains('Failed host lookup')) {
         return {
-          'isVerified': false,
-          'message': 'Unable to verify school at the moment. Please try again later.',
-          'isNetworkError': true,
+            'isVerified': isVerified,
+            'message': apiMessage ?? (isVerified ? 'School verified' : 'School not verified'),
+            'status': status,
         };
       }
       
       return {
-        'isVerified': false,
-        'message': 'Unable to verify school at the moment. Please try again later.',
+          'isVerified': isVerified,
+            'message': apiMessage ?? (isVerified ? 'School verified' : 'School not verified'),
+            'status': status,
       };
     }
   }
