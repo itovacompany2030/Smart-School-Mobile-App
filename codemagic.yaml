@@ -5,17 +5,20 @@ workflows:
     name: Android Debug APK
     max_build_duration: 60
     instance_type: mac_mini_m2
+
     environment:
       flutter: stable
+
     scripts:
       - name: Set up local.properties
         script: |
           echo "flutter.sdk=$HOME/programs/flutter" > "$CM_BUILD_DIR/android/local.properties"
 
       - name: Get Flutter packages
-        script: flutter pub get
+        script: |
+          flutter pub get
 
-      - name: Check Build Environment Versions
+      - name: Check Flutter and Java Versions
         script: |
           echo "========== FLUTTER VERSION =========="
           flutter --version
@@ -23,12 +26,37 @@ workflows:
           echo "========== JAVA VERSION =========="
           java -version
 
-          echo "========== GRADLE VERSION =========="
-          cd android
+      - name: Generate Gradle Wrapper
+        script: |
+          cd "$CM_BUILD_DIR/android"
+
+          echo "========== CHECK GRADLE =========="
+
+          if ! command -v gradle >/dev/null 2>&1; then
+            echo "ERROR: Gradle is not installed in the build environment."
+            exit 1
+          fi
+
+          gradle --version
+
+          echo "========== GENERATE WRAPPER =========="
+
+          gradle wrapper --gradle-version 9.3.1 --distribution-type all
+
+          chmod +x gradlew
+
+          if [ ! -f gradlew ]; then
+            echo "ERROR: Gradle Wrapper was not generated."
+            exit 1
+          fi
+
+          echo "========== WRAPPER VERSION =========="
           ./gradlew --version
 
       - name: Build debug APK
-        script: flutter build apk --debug
+        script: |
+          cd "$CM_BUILD_DIR"
+          flutter build apk --debug
 
     artifacts:
       - build/**/outputs/**/*.apk
@@ -47,20 +75,45 @@ workflows:
     name: Android Release APK
     max_build_duration: 60
     instance_type: mac_mini_m2
+
     environment:
       flutter: stable
       android_signing:
         - my_keystore
+
     scripts:
       - name: Set up local.properties
         script: |
           echo "flutter.sdk=$HOME/programs/flutter" > "$CM_BUILD_DIR/android/local.properties"
 
       - name: Get Flutter packages
-        script: flutter pub get
+        script: |
+          flutter pub get
+
+      - name: Generate Gradle Wrapper
+        script: |
+          cd "$CM_BUILD_DIR/android"
+
+          if ! command -v gradle >/dev/null 2>&1; then
+            echo "ERROR: Gradle is not installed in the build environment."
+            exit 1
+          fi
+
+          gradle wrapper --gradle-version 9.3.1 --distribution-type all
+
+          chmod +x gradlew
+
+          if [ ! -f gradlew ]; then
+            echo "ERROR: Gradle Wrapper was not generated."
+            exit 1
+          fi
+
+          ./gradlew --version
 
       - name: Build release APK
-        script: flutter build apk --release
+        script: |
+          cd "$CM_BUILD_DIR"
+          flutter build apk --release
 
     artifacts:
       - build/**/outputs/**/*.apk
