@@ -1,4 +1,3 @@
-
 import java.util.Properties
 import java.io.FileInputStream
 import com.android.build.api.dsl.ApplicationExtension
@@ -28,7 +27,7 @@ extensions.configure<ApplicationExtension> {
 
     namespace = "com.qdocs.smartschool2026"
 
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     defaultConfig {
